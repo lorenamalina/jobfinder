@@ -39,8 +39,8 @@
     background:var(--panel);border:1px solid var(--line);border-radius:14px;
     padding:16px;margin:18px 0;
   }
-  form{display:grid;grid-template-columns:2fr 1.2fr 110px auto;gap:10px}
-  @media(max-width:760px){form{grid-template-columns:1fr 1fr}.grow{grid-column:1/-1}}
+  form{display:grid;grid-template-columns:2fr 1.2fr 110px 150px auto;gap:10px}
+  @media(max-width:860px){form{grid-template-columns:1fr 1fr}.grow{grid-column:1/-1}}
   label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:5px;letter-spacing:.02em}
   input,select{
     width:100%;background:#11161b;color:var(--ink);border:1px solid var(--line);
@@ -56,6 +56,7 @@
   .status{min-height:22px;color:var(--muted);font-size:.88rem;margin:14px 2px 0}
   .status.error{color:#ff7b7b}
   .warning{color:var(--warn);font-size:.82rem;margin-top:8px}
+  .hint{color:var(--muted);font-size:.76rem;line-height:1.4;margin-top:8px}
   .empty{color:var(--muted);text-align:center;padding:44px 10px;border:1px dashed var(--line);border-radius:12px}
   .list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
   .job{
@@ -117,8 +118,8 @@
   <section class="panel">
     <form id="search-form">
       <div class="grow">
-        <label for="keywords">Cuvinte cheie (separate prin virgulă)</label>
-        <input id="keywords" name="keywords" value="data entry, internship, junior data, trainee" autocomplete="off">
+        <label for="keywords">Cuvinte cheie (opțional)</label>
+        <input id="keywords" name="keywords" value="" placeholder="lasă gol pentru căutare pe nivel" autocomplete="off">
       </div>
       <div>
         <label for="location">Locație</label>
@@ -132,12 +133,22 @@
           <option value="30" selected>30 zile</option>
         </select>
       </div>
+      <div>
+        <label for="level">Nivel</label>
+        <select id="level" name="level">
+          <option value="entry" selected>Entry level</option>
+          <option value="internship">Internship</option>
+          <option value="entry_internship">Entry + Internship</option>
+          <option value="any">Toate</option>
+        </select>
+      </div>
       <button id="go" type="submit">Caută</button>
     </form>
     <div class="filters">
-      <label><input id="english_only" type="checkbox" checked> Fără altă limbă (doar engleză)</label>
-      <label><input id="no_experience" type="checkbox" checked> Fără ani de experiență</label>
+      <label><input id="english_only" type="checkbox"> Fără altă limbă (verifică descrierea)</label>
+      <label><input id="no_experience" type="checkbox"> Fără ani de experiență (verifică descrierea)</label>
     </div>
+    <div class="hint">Filtrele de descriere sunt oprite implicit ca să vezi toate rezultatele. Când le pornești, se verifică primele 12 anunțuri; restul apar marcate „descriere neverificată".</div>
     <div id="status" class="status"></div>
     <div id="warning" class="warning"></div>
   </section>
@@ -159,6 +170,12 @@ const emptyEl = document.getElementById('empty');
 const countEl = document.getElementById('count');
 const excludedEl = document.getElementById('excluded');
 const archiveEl = document.getElementById('archive');
+const LEVEL_LABELS = {
+  entry: 'Entry level',
+  internship: 'Internship',
+  entry_internship: 'Entry + Internship',
+  any: 'Toate nivelurile'
+};
 
 function setStatus(text, isError) {
   statusEl.textContent = text || '';
@@ -193,9 +210,12 @@ function render(data) {
   if (data.took != null) metaBits.push(data.took + 's');
   if (data.cached) metaBits.push('din cache');
   if (excluded.length) metaBits.push(excluded.length + ' excluse');
+  const hasKeywords = data.keywords && data.keywords.trim();
+  const scope = hasKeywords
+    ? 'pentru „' + escapeHtml(data.keywords) + '"'
+    : (LEVEL_LABELS[data.level] || '');
   countEl.hidden = false;
-  countEl.innerHTML = '<b>' + jobs.length + '</b> anunțuri <span>pentru „' +
-    escapeHtml(data.keywords || '') + '"</span>' +
+  countEl.innerHTML = '<b>' + jobs.length + '</b> anunțuri <span>' + scope + '</span>' +
     (metaBits.length ? ' <span>· ' + metaBits.join(' · ') + '</span>' : '');
 
   if (data.errors && data.errors.length) {
@@ -256,6 +276,9 @@ function render(data) {
       badges.append(makeBadge('limbă: ' + job.languages.join(', '), 'warn'));
     }
     if (job.posted) badges.append(makeBadge('LinkedIn: ' + job.posted));
+    if (job.description_status === 'skipped') {
+      badges.append(makeBadge('descriere neverificată'));
+    }
 
     card.append(top, meta, badges);
 
@@ -334,6 +357,7 @@ async function runSearch(event) {
   const keywords = document.getElementById('keywords').value.trim();
   const location = document.getElementById('location').value.trim();
   const days = document.getElementById('days').value;
+  const level = document.getElementById('level').value;
   const englishOnly = document.getElementById('english_only').checked;
   const noExperience = document.getElementById('no_experience').checked;
 
@@ -343,12 +367,17 @@ async function runSearch(event) {
   emptyEl.hidden = true;
   countEl.hidden = true;
   warningEl.textContent = '';
-  setStatus('Caut anunțuri și descrieri pe LinkedIn… prima încărcare poate dura ~45s (limită de rată).');
+  const needsDetails = englishOnly || noExperience;
+  setStatus(
+    'Caut pe LinkedIn' + (needsDetails ? ' și verific descrierile' : '') +
+    '… poate dura ' + (needsDetails ? '~45s' : '~20s') + ' (limită de rată).'
+  );
 
   const params = new URLSearchParams({
     keywords,
     location,
     days,
+    level,
     english_only: englishOnly ? '1' : '0',
     no_experience: noExperience ? '1' : '0'
   });

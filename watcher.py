@@ -114,22 +114,39 @@ def deliver(token, chat_id, job):
     return send_telegram(token, chat_id, job)
 
 
-def collect_new(keywords, location, days, english_only, no_experience, seen):
-    queries = [q.strip() for q in keywords.split(",") if q.strip()][:6]
-    if not queries:
-        queries = [jf.DEFAULT_KEYWORDS]
+def collect_new(
+    keywords, location, days, english_only, no_experience, seen, level="entry"
+):
+    keywords = (keywords or "").strip()
+    relaxed = not keywords
     tpr = f"r{days * 86400}" if days else ""
-    tokens = jf.query_tokens(keywords)
-    exclude_senior = "senior" not in tokens and "lead" not in tokens
+    tokens = jf.query_tokens(keywords) if not relaxed else set()
+    exclude_senior = relaxed or ("senior" not in tokens and "lead" not in tokens)
 
-    candidates = {}
+    pages = []
     errors = []
+    queries = []
+    if relaxed:
+        if level == "any":
+            try:
+                pages.append(jf.fetch_search_page(location, tpr))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"search: {exc}")
+        else:
+            queries = jf.LEVEL_QUERIES.get(level, jf.LEVEL_QUERIES[jf.DEFAULT_LEVEL])
+    else:
+        queries = [q.strip() for q in keywords.split(",") if q.strip()][:6]
+        if not queries:
+            queries = [keywords]
+
     for query in queries:
         try:
-            page = jf.fetch_page(query, location, 0, tpr)
+            pages.append(jf.fetch_page(query, location, 0, tpr))
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{query}: {exc}")
-            continue
+
+    candidates = {}
+    for page in pages:
         for job in jf.parse_cards(page):
             job_id = job["id"]
             if job_id in seen or job_id in candidates:
@@ -140,9 +157,23 @@ def collect_new(keywords, location, days, english_only, no_experience, seen):
                 continue
             if not jf.is_recent(job["date"], days):
                 continue
-            if not jf.title_relevant(job["title"], tokens):
+            if not relaxed and not jf.title_relevant(job["title"], tokens):
                 continue
             if exclude_senior and jf.SENIOR_RE.search(jf.normalize(job["title"])):
+                continue
+            if jf.OTHER_LANG_TITLE_RE.search(jf.normalize(job["title"])) and not any(
+                token in tokens
+                for token in (
+                    "german",
+                    "french",
+                    "spanish",
+                    "italian",
+                    "dutch",
+                    "portuguese",
+                    "polish",
+                    "hungarian",
+                )
+            ):
                 continue
             candidates[job_id] = job
 
@@ -173,6 +204,7 @@ def run_once(args):
         not args.allow_other_languages,
         not args.allow_experience,
         seen,
+        args.level,
     )
     if errors:
         print("[watcher] erori: " + "; ".join(errors), file=sys.stderr)
@@ -210,10 +242,13 @@ def run_once(args):
 def build_parser():
     parser = argparse.ArgumentParser(description="Watch LinkedIn jobs and notify.")
     parser.add_argument(
-        "--keywords", default=os.environ.get("JOBS_KEYWORDS", jf.DEFAULT_KEYWORDS)
+        "--keywords", default=os.environ.get("JOBS_KEYWORDS", "")
     )
     parser.add_argument(
         "--location", default=os.environ.get("JOBS_LOCATION", jf.DEFAULT_LOCATION)
+    )
+    parser.add_argument(
+        "--level", default=os.environ.get("JOBS_LEVEL", jf.DEFAULT_LEVEL)
     )
     parser.add_argument(
         "--days", type=int, default=int(os.environ.get("JOBS_DAYS", "1"))

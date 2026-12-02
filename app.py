@@ -34,6 +34,13 @@ ARCHIVED_FILE = os.path.join(BASE_DIR, ".archived.json")
 MAX_DETAILS = 12  # detail pages fetched per search
 DEFAULT_KEYWORDS = "data entry, internship, junior data, trainee"
 DEFAULT_LOCATION = "Timișoara, Romania"
+DEFAULT_LEVEL = "entry"
+LEVEL_QUERIES = {
+    "entry": ["internship", "junior", "entry level", "working student"],
+    "internship": ["internship", "working student"],
+    "entry_internship": ["internship", "junior", "entry level", "working student"],
+    "any": [],
+}
 
 _net_lock = threading.Lock()
 _last_req = 0.0
@@ -43,6 +50,10 @@ _archived = {}
 _cache_lock = threading.Lock()
 
 SENIOR_RE = re.compile(r"\b(senior|sr|lead|principal|head|director|manager|architect|vp)\b")
+OTHER_LANG_TITLE_RE = re.compile(
+    r"\b(german|french|spanish|italian|dutch|portuguese|polish|hungarian|"
+    r"deutsch|francais|espanol|italiano|nederlands|portugues)\b"
+)
 STOPWORDS = {"with", "and", "the", "of", "in", "for", "a", "an", "to"}
 
 LANGUAGE_NAMES = {
@@ -142,6 +153,37 @@ def fetch_page(keywords, location, start, tpr):
                 continue
             raise
         except Exception as exc:  # noqa: BLE001 - network errors vary
+            last_error = exc
+            if attempt == 2:
+                raise
+            time.sleep(2)
+    if last_error:
+        raise last_error
+    return ""
+
+
+def fetch_search_page(location, tpr):
+    params = {"keywords": "", "location": location, "sortBy": "DD"}
+    if tpr:
+        params["f_TPR"] = tpr
+    url = "https://www.linkedin.com/jobs/search?" + urllib.parse.urlencode(params)
+    last_error = None
+    for attempt in range(3):
+        _throttle()
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                return resp.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code == 429:
+                time.sleep(7 * (attempt + 1))
+                continue
+            raise
+        except Exception as exc:  # noqa: BLE001
             last_error = exc
             if attempt == 2:
                 raise
@@ -487,47 +529,91 @@ def is_recent(date_str, days):
     return job_date >= date.today() - timedelta(days=days)
 
 
-def search_jobs(keywords, location, days, english_only=True, no_experience=True):
-    queries = [q.strip() for q in keywords.split(",") if q.strip()][:6]
-    if not queries:
-        queries = [DEFAULT_KEYWORDS]
+def search_jobs(
+    keywords, location, days, english_only=True, no_experience=True, level="entry"
+):
+    keywords = (keywords or "").strip()
+    relaxed = not keywords
     tpr = f"r{days * 86400}" if days else ""
-    tokens = query_tokens(keywords)
-    exclude_senior = "senior" not in tokens and "lead" not in tokens
+    tokens = query_tokens(keywords) if not relaxed else set()
+    exclude_senior = relaxed or ("senior" not in tokens and "lead" not in tokens)
 
     found = {}
     errors = []
-    for query in queries:
-        try:
-            page = fetch_page(query, location, 0, tpr)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"{query}: {exc}")
-            continue
-        for job in parse_cards(page):
-            if job["id"] in found:
-                continue
-            if not location_matches(job["location"], location):
-                continue
-            if not is_recent(job["date"], days):
-                continue
-            if not title_relevant(job["title"], tokens):
-                continue
-            if exclude_senior and SENIOR_RE.search(normalize(job["title"])):
-                continue
-            found[job["id"]] = job
 
-    ordered = [
-        job
-        for job in sorted(
-            found.values(), key=lambda j: (j["date"], j["title"]), reverse=True
-        )
-        if not should_hide(job)
-    ]
-    candidates = ordered[:MAX_DETAILS]
+    def add_page(page):
+        for job in parse_cards(page):
+            found.setdefault(job["id"], job)
+
+    if relaxed:
+        if level == "any":
+            # Broad search: same results as a normal LinkedIn search page.
+            try:
+                add_page(fetch_search_page(location, tpr))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"search: {exc}")
+        else:
+            for query in LEVEL_QUERIES.get(level, LEVEL_QUERIES[DEFAULT_LEVEL]):
+                try:
+                    add_page(fetch_page(query, location, 0, tpr))
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"{query}: {exc}")
+    else:
+        queries = [q.strip() for q in keywords.split(",") if q.strip()][:6]
+        if not queries:
+            queries = [keywords]
+        for query in queries:
+            try:
+                add_page(fetch_page(query, location, 0, tpr))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{query}: {exc}")
+
+    filtered = []
+    for job in found.values():
+        if should_hide(job):
+            continue
+        if not location_matches(job["location"], location):
+            continue
+        if not is_recent(job["date"], days):
+            continue
+        if not relaxed and not title_relevant(job["title"], tokens):
+            continue
+        if exclude_senior and SENIOR_RE.search(normalize(job["title"])):
+            continue
+        if OTHER_LANG_TITLE_RE.search(normalize(job["title"])) and not any(
+            token in tokens
+            for token in (
+                "german",
+                "french",
+                "spanish",
+                "italian",
+                "dutch",
+                "portuguese",
+                "polish",
+                "hungarian",
+            )
+        ):
+            continue
+        filtered.append(job)
+
+    ordered = sorted(
+        filtered, key=lambda job: (job["date"], job["title"]), reverse=True
+    )
+
+    needs_details = english_only or no_experience
+    if needs_details:
+        candidates = ordered[:MAX_DETAILS]
+        skipped = ordered[MAX_DETAILS:]
+    else:
+        candidates = []
+        skipped = ordered
 
     kept, excluded = [], []
     for job in candidates:
         job, reason = enrich_job(job, english_only, no_experience)
+        if job.get("description_status") == "error":
+            kept.append(job)
+            continue
         if reason:
             excluded.append(
                 {
@@ -545,6 +631,16 @@ def search_jobs(keywords, location, days, english_only=True, no_experience=True)
         else:
             kept.append(job)
 
+    for job in skipped:
+        job["description"] = ""
+        job["description_status"] = "skipped"
+        job["languages"] = []
+        job["min_years"] = None
+        job["posted"] = ""
+        job["criteria"] = []
+        kept.append(job)
+
+    kept.sort(key=lambda job: (job["date"], job["title"]), reverse=True)
     save_detail_cache()
     return kept, excluded, errors
 
@@ -609,17 +705,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_jobs(self, query_string):
         params = urllib.parse.parse_qs(query_string)
-        keywords = params.get("keywords", [DEFAULT_KEYWORDS])[0].strip() or DEFAULT_KEYWORDS
+        keywords = params.get("keywords", [""])[0].strip()
         location = params.get("location", [DEFAULT_LOCATION])[0].strip() or DEFAULT_LOCATION
         try:
             days = int(params.get("days", ["30"])[0])
         except ValueError:
             days = 30
         days = max(1, min(days, 31))
-        english_only = params.get("english_only", ["1"])[0] not in ("0", "false", "off")
-        no_experience = params.get("no_experience", ["1"])[0] not in ("0", "false", "off")
+        level = params.get("level", [DEFAULT_LEVEL])[0].strip() or DEFAULT_LEVEL
+        if level not in LEVEL_QUERIES:
+            level = DEFAULT_LEVEL
+        english_only = params.get("english_only", ["0"])[0] not in ("0", "false", "off")
+        no_experience = params.get("no_experience", ["0"])[0] not in ("0", "false", "off")
 
-        key = (normalize(keywords), normalize(location), days, english_only, no_experience)
+        key = (
+            normalize(keywords),
+            normalize(location),
+            days,
+            level,
+            english_only,
+            no_experience,
+        )
         cached = get_cached(key)
         started = time.time()
         if cached is not None:
@@ -632,7 +738,7 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             jobs, excluded, errors = search_jobs(
-                keywords, location, days, english_only, no_experience
+                keywords, location, days, english_only, no_experience, level
             )
         except Exception as exc:  # noqa: BLE001
             self.send_json(502, {"error": str(exc), "jobs": [], "count": 0})
@@ -647,6 +753,7 @@ class Handler(BaseHTTPRequestHandler):
             "keywords": keywords,
             "location": location,
             "days": days,
+            "level": level,
             "english_only": english_only,
             "no_experience": no_experience,
         }
@@ -748,6 +855,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -756,6 +864,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
