@@ -1,0 +1,4 @@
+__pycache__/
+.detail_cache.json
+.detail_cache.json.tmp
+.env

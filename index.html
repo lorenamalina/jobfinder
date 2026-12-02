@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1216">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Job Finder">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Job Finder · Timișoara</title>
+<style>
+  :root{
+    --bg:#0f1216;
+    --panel:#171c22;
+    --card:#1d242c;
+    --line:#2a333d;
+    --ink:#e8eef4;
+    --muted:#93a1b0;
+    --accent:#4f9cf9;
+    --accent-2:#2f7ede;
+    --ok:#3ddc97;
+    --warn:#f0b429;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:24px 16px 64px;
+  }
+  .wrap{max-width:900px;margin:0 auto}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-size:1.5rem;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:.9rem;margin:0}
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:16px;margin:18px 0;
+  }
+  form{display:grid;grid-template-columns:2fr 1.2fr 110px auto;gap:10px}
+  @media(max-width:760px){form{grid-template-columns:1fr 1fr}.grow{grid-column:1/-1}}
+  label{display:block;font-size:.75rem;color:var(--muted);margin-bottom:5px;letter-spacing:.02em}
+  input,select{
+    width:100%;background:#11161b;color:var(--ink);border:1px solid var(--line);
+    border-radius:9px;padding:10px 11px;font:inherit;outline:none;
+  }
+  input:focus,select:focus{border-color:var(--accent)}
+  button{
+    align-self:end;height:40px;border:0;border-radius:9px;padding:0 20px;
+    background:linear-gradient(180deg,var(--accent),var(--accent-2));
+    color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  button:disabled{opacity:.55;cursor:progress}
+  .status{min-height:22px;color:var(--muted);font-size:.88rem;margin:14px 2px 0}
+  .status.error{color:#ff7b7b}
+  .warning{color:var(--warn);font-size:.82rem;margin-top:8px}
+  .empty{color:var(--muted);text-align:center;padding:44px 10px;border:1px dashed var(--line);border-radius:12px}
+  .list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+  .job{
+    display:block;color:inherit;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    transition:border-color .15s,transform .15s;
+  }
+  .job:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .job-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+  .job-title{font-weight:650;font-size:1rem;line-height:1.3}
+  .job-title a{color:inherit;text-decoration:none}
+  .job-title a:hover{color:var(--accent)}
+  .open{color:var(--accent);font-size:.8rem;margin-top:9px;display:inline-block;text-decoration:none}
+  .open:hover{text-decoration:underline}
+  .date{color:var(--muted);font-size:.78rem;white-space:nowrap;padding-top:2px}
+  .job-meta{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.85rem;margin-top:7px}
+  .company{color:#a7c8ea;font-weight:500}
+  .count{font-size:1.05rem;font-weight:600;margin-top:20px}
+  .count span{color:var(--muted);font-weight:400;font-size:.88rem}
+  .filters{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .filters label{display:flex;align-items:center;gap:7px;margin:0;font-size:.85rem;color:var(--ink);cursor:pointer;user-select:none}
+  .filters input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+  .badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .badge{font-size:.72rem;border-radius:999px;padding:2px 8px;border:1px solid var(--line);color:var(--muted)}
+  .badge.warn{color:#ffcf7a;border-color:#5a4520;background:#2a2113}
+  .badge.ok{color:#8be3b8;border-color:#1e4a38;background:#122a20}
+  details.desc{margin-top:10px;border-top:1px solid var(--line);padding-top:9px}
+  details.desc summary{color:var(--accent);font-size:.8rem;cursor:pointer;list-style:none}
+  details.desc summary::-webkit-details-marker{display:none}
+  details.desc summary:before{content:"▸ ";display:inline-block;transition:transform .15s}
+  details.desc[open] summary:before{transform:rotate(90deg)}
+  .desc-text{color:#c6d2dd;font-size:.83rem;line-height:1.5;white-space:pre-wrap;max-height:320px;overflow:auto;margin-top:9px;padding-right:6px}
+  details.excluded{margin-top:26px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+  details.excluded summary{cursor:pointer;color:var(--muted);font-size:.88rem}
+  .excluded-item{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:.86rem}
+  .excluded-item:first-of-type{border-top:0}
+  .excluded-item .reason{color:#e0a86a;font-size:.8rem;white-space:nowrap}
+  .excluded-item a{color:var(--ink);text-decoration:none}
+  .excluded-item a:hover{color:var(--accent)}
+  .job-actions{display:flex;gap:10px;align-items:center;margin-top:10px}
+  .archive-btn{
+    align-self:auto;height:auto;background:transparent;color:var(--muted);
+    border:1px solid var(--line);border-radius:8px;padding:6px 12px;
+    font-size:.78rem;font-weight:500;cursor:pointer;
+  }
+  .archive-btn:hover{border-color:var(--accent);color:var(--accent)}
+  .archive-btn:disabled{opacity:.5;cursor:progress}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Job Finder · Timișoara</h1>
+      <p class="sub">Anunțuri publice LinkedIn din ultima lună · titlu, companie, link, descriere</p>
+    </div>
+  </header>
+
+  <section class="panel">
+    <form id="search-form">
+      <div class="grow">
+        <label for="keywords">Cuvinte cheie (separate prin virgulă)</label>
+        <input id="keywords" name="keywords" value="data entry, internship, junior data, trainee" autocomplete="off">
+      </div>
+      <div>
+        <label for="location">Locație</label>
+        <input id="location" name="location" value="Timișoara, Romania" autocomplete="off">
+      </div>
+      <div>
+        <label for="days">Perioadă</label>
+        <select id="days" name="days">
+          <option value="7">7 zile</option>
+          <option value="14">14 zile</option>
+          <option value="30" selected>30 zile</option>
+        </select>
+      </div>
+      <button id="go" type="submit">Caută</button>
+    </form>
+    <div class="filters">
+      <label><input id="english_only" type="checkbox" checked> Fără altă limbă (doar engleză)</label>
+      <label><input id="no_experience" type="checkbox" checked> Fără ani de experiență</label>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="warning" class="warning"></div>
+  </section>
+
+  <div id="count" class="count" hidden></div>
+  <div id="list" class="list"></div>
+  <div id="empty" class="empty" hidden>Niciun anunț găsit după filtre. Încearcă alte cuvinte cheie sau debifează filtrele.</div>
+  <div id="excluded"></div>
+  <div id="archive"></div>
+</div>
+
+<script>
+const form = document.getElementById('search-form');
+const go = document.getElementById('go');
+const statusEl = document.getElementById('status');
+const warningEl = document.getElementById('warning');
+const listEl = document.getElementById('list');
+const emptyEl = document.getElementById('empty');
+const countEl = document.getElementById('count');
+const excludedEl = document.getElementById('excluded');
+const archiveEl = document.getElementById('archive');
+
+function setStatus(text, isError) {
+  statusEl.textContent = text || '';
+  statusEl.className = 'status' + (isError ? ' error' : '');
+}
+
+function daysAgo(iso) {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return iso;
+  const diff = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (diff <= 0) return 'azi';
+  if (diff === 1) return 'ieri';
+  return 'acum ' + diff + ' zile';
+}
+
+function makeBadge(text, cls) {
+  const el = document.createElement('span');
+  el.className = 'badge' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+  return el;
+}
+
+function render(data) {
+  listEl.innerHTML = '';
+  excludedEl.innerHTML = '';
+  warningEl.textContent = '';
+  const jobs = data.jobs || [];
+  const excluded = data.excluded || [];
+
+  const metaBits = [];
+  if (data.took != null) metaBits.push(data.took + 's');
+  if (data.cached) metaBits.push('din cache');
+  if (excluded.length) metaBits.push(excluded.length + ' excluse');
+  countEl.hidden = false;
+  countEl.innerHTML = '<b>' + jobs.length + '</b> anunțuri <span>pentru „' +
+    escapeHtml(data.keywords || '') + '"</span>' +
+    (metaBits.length ? ' <span>· ' + metaBits.join(' · ') + '</span>' : '');
+
+  if (data.errors && data.errors.length) {
+    warningEl.textContent = 'Unele căutări au fost limitate de LinkedIn (429). Rezultatele pot fi parțiale.';
+  }
+
+  if (!jobs.length) {
+    emptyEl.hidden = false;
+  } else {
+    emptyEl.hidden = true;
+  }
+
+  for (const job of jobs) {
+    const card = document.createElement('div');
+    card.className = 'job';
+
+    const top = document.createElement('div');
+    top.className = 'job-top';
+
+    const title = document.createElement('a');
+    title.className = 'job-title';
+    title.href = job.url;
+    title.target = '_blank';
+    title.rel = 'noopener noreferrer';
+    title.textContent = job.title || '(fără titlu)';
+
+    const dateEl = document.createElement('div');
+    dateEl.className = 'date';
+    dateEl.textContent = daysAgo(job.date);
+
+    top.append(title, dateEl);
+
+    const meta = document.createElement('div');
+    meta.className = 'job-meta';
+
+    const company = document.createElement('span');
+    company.className = 'company';
+    company.textContent = job.company || '—';
+
+    meta.append(company);
+    if (job.location) {
+      const loc = document.createElement('span');
+      loc.textContent = job.location;
+      meta.append(loc);
+    }
+
+    const badges = document.createElement('div');
+    badges.className = 'badges';
+    if (job.min_years != null) {
+      badges.append(makeBadge(
+        job.min_years >= 1 ? 'min. ' + job.min_years + ' ani' : 'fără experiență cerută',
+        job.min_years >= 1 ? 'warn' : 'ok'
+      ));
+    } else {
+      badges.append(makeBadge('ani nespecificați'));
+    }
+    if (job.languages && job.languages.length) {
+      badges.append(makeBadge('limbă: ' + job.languages.join(', '), 'warn'));
+    }
+    if (job.posted) badges.append(makeBadge('LinkedIn: ' + job.posted));
+
+    card.append(top, meta, badges);
+
+    if (job.description) {
+      const det = document.createElement('details');
+      det.className = 'desc';
+      const sum = document.createElement('summary');
+      sum.textContent = 'Descriere (' + job.description.length.toLocaleString('ro-RO') + ' caractere)';
+      const body = document.createElement('div');
+      body.className = 'desc-text';
+      body.textContent = job.description;
+      det.append(sum, body);
+      card.append(det);
+    } else if (job.description_status === 'error') {
+      const note = document.createElement('div');
+      note.className = 'badges';
+      note.append(makeBadge('descriere indisponibilă (LinkedIn 429)', 'warn'));
+      card.append(note);
+    }
+
+    const open = document.createElement('a');
+    open.className = 'open';
+    open.href = job.url;
+    open.target = '_blank';
+    open.rel = 'noopener noreferrer';
+    open.textContent = 'Deschide pe LinkedIn ↗';
+    card.append(open);
+
+    const actions = document.createElement('div');
+    actions.className = 'job-actions';
+    const archiveBtn = document.createElement('button');
+    archiveBtn.type = 'button';
+    archiveBtn.className = 'archive-btn';
+    archiveBtn.textContent = 'Am aplicat · Arhivează';
+    archiveBtn.addEventListener('click', () => archiveJob(job, card, archiveBtn));
+    actions.append(archiveBtn);
+    card.append(actions);
+
+    listEl.append(card);
+  }
+
+  if (excluded.length) {
+    const det = document.createElement('details');
+    det.className = 'excluded';
+    const sum = document.createElement('summary');
+    sum.textContent = 'Arată excluse (' + excluded.length + ')';
+    det.append(sum);
+    for (const item of excluded) {
+      const row = document.createElement('div');
+      row.className = 'excluded-item';
+      const left = document.createElement('div');
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = item.title + ' · ' + (item.company || '—');
+      left.append(link);
+      const reason = document.createElement('span');
+      reason.className = 'reason';
+      reason.textContent = item.reason || '';
+      row.append(left, reason);
+      det.append(row);
+    }
+    excludedEl.append(det);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+async function runSearch(event) {
+  if (event) event.preventDefault();
+  const keywords = document.getElementById('keywords').value.trim();
+  const location = document.getElementById('location').value.trim();
+  const days = document.getElementById('days').value;
+  const englishOnly = document.getElementById('english_only').checked;
+  const noExperience = document.getElementById('no_experience').checked;
+
+  go.disabled = true;
+  listEl.innerHTML = '';
+  excludedEl.innerHTML = '';
+  emptyEl.hidden = true;
+  countEl.hidden = true;
+  warningEl.textContent = '';
+  setStatus('Caut anunțuri și descrieri pe LinkedIn… prima încărcare poate dura ~45s (limită de rată).');
+
+  const params = new URLSearchParams({
+    keywords,
+    location,
+    days,
+    english_only: englishOnly ? '1' : '0',
+    no_experience: noExperience ? '1' : '0'
+  });
+
+  const started = Date.now();
+  try {
+    const res = await fetch('/api/jobs?' + params.toString());
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    render(data);
+    setStatus('Gata în ' + ((Date.now() - started) / 1000).toFixed(1) + 's.');
+  } catch (err) {
+    setStatus('Eroare: ' + err.message, true);
+  } finally {
+    go.disabled = false;
+  }
+}
+
+async function archiveJob(job, card, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Se arhivează…';
+  try {
+    const res = await fetch('/api/archive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(job)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const counter = countEl.querySelector('b');
+    if (counter) {
+      counter.textContent = Math.max(0, (parseInt(counter.textContent, 10) || 0) - 1);
+    }
+    card.remove();
+    if (!listEl.children.length) emptyEl.hidden = false;
+    loadArchive();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Am aplicat · Arhivează';
+    setStatus('Nu am putut arhiva: ' + err.message, true);
+  }
+}
+
+async function loadArchive() {
+  try {
+    const res = await fetch('/api/archived');
+    if (!res.ok) return;
+    const data = await res.json();
+    archiveEl.innerHTML = '';
+    if (!data.count) return;
+
+    const det = document.createElement('details');
+    det.className = 'excluded';
+    const sum = document.createElement('summary');
+    sum.textContent = 'Arhivă (' + data.count + ')';
+    det.append(sum);
+
+    for (const item of data.jobs) {
+      const row = document.createElement('div');
+      row.className = 'excluded-item';
+      const left = document.createElement('div');
+      const link = document.createElement('a');
+      link.href = item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = (item.title || '') + ' · ' + (item.company || '—');
+      left.append(link);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'archive-btn';
+      btn.textContent = 'Restaurează';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await fetch('/api/unarchive', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: item.id })
+          });
+          await loadArchive();
+          runSearch();
+        } catch (err) {
+          btn.disabled = false;
+        }
+      });
+      row.append(left, btn);
+      det.append(row);
+    }
+    archiveEl.append(det);
+  } catch (err) {
+    // silent
+  }
+}
+
+form.addEventListener('submit', runSearch);
+for (const id of ['english_only', 'no_experience']) {
+  document.getElementById(id).addEventListener('change', () => {
+    if (!go.disabled) runSearch();
+  });
+}
+runSearch();
+loadArchive();
+</script>
+</body>
+</html>

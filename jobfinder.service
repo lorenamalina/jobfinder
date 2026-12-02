@@ -1,0 +1,18 @@
+[Unit]
+Description=Job Finder (LinkedIn jobs UI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=lorena
+WorkingDirectory=/home/lorena/Downloads/jobfinder
+Environment=HOST=0.0.0.0
+Environment=PORT=8000
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/lorena/Downloads/jobfinder/app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Job Finder">
+  <rect width="512" height="512" rx="96" fill="#0f1216"/>
+  <rect x="116" y="196" width="280" height="190" rx="24" fill="#1d242c" stroke="#4f9cf9" stroke-width="18"/>
+  <path d="M196 196v-28c0-18 14-32 32-32h56c18 0 32 14 32 32v28"
+        fill="none" stroke="#4f9cf9" stroke-width="18" stroke-linecap="round"/>
+  <circle cx="248" cy="288" r="46" fill="none" stroke="#4f9cf9" stroke-width="18"/>
+  <path d="M281 321l36 36" stroke="#4f9cf9" stroke-width="18" stroke-linecap="round"/>
+</svg>
